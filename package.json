@@ -1,0 +1,1 @@
+{ "name": "taipei-food-finder", "private": true, "type": "module", "scripts": { "test": "node --test" } }

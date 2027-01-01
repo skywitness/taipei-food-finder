@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>台北找餐廳</title>
+<meta name="claude:search" content="用多種條件交叉篩選台北餐廳的搜尋工具。可以選行政區或捷運站附近、料理、評分、預算、營業時段和三十多種店家特色，結果用清單或地圖看。桌布紅色的介面，手機可用。類似餐廳搜尋、美食地圖、restaurant finder。">
+<meta name="description" content="用多種條件交叉篩選台北的餐廳，資料即時來自 Google Maps。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d92b43">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@900&display=swap&text=%E5%8F%B0%E5%8C%97%E6%89%BE%E9%A4%90%E5%BB%B3">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <svg class="table" viewBox="0 0 400 220" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
+    <circle cx="265" cy="150" r="190" fill="#c01f37"/><circle cx="265" cy="142" r="182" fill="#f04a60"/>
+    <g fill="#8f1428" opacity=".35"><circle cx="271" cy="84" r="48"/><circle cx="368" cy="66" r="36"/><circle cx="172" cy="150" r="38"/><circle cx="340" cy="164" r="44"/><circle cx="252" cy="196" r="30"/></g>
+    <g><circle cx="268" cy="78" r="48" fill="#3a3a40"/><circle cx="268" cy="78" r="41" fill="#e8622c"/><path d="M228 78a40 40 0 0 1 80 0c-14 9-26-6-40 1s-28 7-40-1z" fill="#ffe2ad"/><circle cx="252" cy="96" r="8" fill="#fff6e0"/><circle cx="283" cy="98" r="7" fill="#7fb24a"/><circle cx="268" cy="60" r="8" fill="#e6402f"/><circle cx="288" cy="68" r="6" fill="#7fb24a"/></g>
+    <g><circle cx="365" cy="61" r="36" fill="#d79a4e"/><circle cx="365" cy="61" r="29" fill="#f3cf93"/><g fill="#fffaf0"><circle cx="365" cy="46" r="9"/><circle cx="351" cy="58" r="9"/><circle cx="379" cy="58" r="9"/><circle cx="357" cy="74" r="9"/><circle cx="374" cy="74" r="9"/></g></g>
+    <g><circle cx="169" cy="145" r="38" fill="#fff"/><circle cx="169" cy="145" r="29" fill="#e6f1ee"/><path d="M146 150c8-20 18 2 24-12s18-4 22 6c-6 16-34 24-46 6z" fill="#3f8f45"/><path d="M154 150c8-8 14 2 20-6s10 0 12 4" fill="none" stroke="#a9d977" stroke-width="4" stroke-linecap="round"/></g>
+    <g><ellipse cx="337" cy="158" rx="46" ry="42" fill="#fff"/><ellipse cx="337" cy="158" rx="37" ry="33" fill="#d9ecf3"/><path d="M306 160c14-20 38-18 50-2l12-10v24l-12-9c-14 14-36 12-50-3z" fill="#e58a3a"/><path d="M324 152l6 16M335 149l6 19M346 152l4 13" stroke="#fbd9a6" stroke-width="3" stroke-linecap="round"/><circle cx="315" cy="158" r="2.5" fill="#33160b"/></g>
+    <g><circle cx="249" cy="192" r="29" fill="#fff"/><circle cx="249" cy="192" r="21" fill="#fbfbf6"/><circle cx="249" cy="192" r="14" fill="#fff" stroke="#e3e0d2" stroke-width="3" stroke-dasharray="3 4"/></g>
+    <path d="M210 24l-34 66M218 28l-34 66" stroke="#ffd84a" stroke-width="5" stroke-linecap="round"/>
+  </svg>
+  <div class="top"><h1>台北找餐廳</h1><button id="openSettings" class="plain">設定</button></div>
+  <p id="mode"></p>
+</header>
+
+<main>
+  <form id="query" class="band">
+    <div class="seg" role="group" aria-label="地點方式"><button type="button" data-where="district">行政區</button><button type="button" data-where="near">附近</button></div>
+    <div id="districtBox"><div id="districts" class="chips"></div><p class="hint">可以複選，不選就是整個台北市。</p></div>
+    <div id="nearBox" hidden>
+      <div class="row">
+        <label>地點<select id="station"></select></label>
+        <label>範圍<select id="radius"><option value="300">300 公尺</option><option value="500">500 公尺</option><option value="800">800 公尺</option><option value="1500">1.5 公里</option><option value="3000">3 公里</option></select></label>
+        <button type="button" id="locate" class="soft">用我的位置</button>
+      </div>
+      <p class="hint" id="nearNote" role="status"></p>
+    </div>
+    <h2>料理<span id="cuisineCount"></span></h2>
+    <div id="cuisines"></div>
+    <div class="row">
+      <label class="wide">關鍵字<input id="kw" type="search" placeholder="例如：麻辣、無菜單、寵物友善" autocomplete="off" enterkeyhint="search"></label>
+      <label>搜尋深度<select id="depth"><option value="1">20 家</option><option value="2">40 家</option><option value="3">60 家</option></select></label>
+    </div>
+    <button id="go" class="main">搜尋</button>
+    <p class="hint" id="cost" role="status"></p>
+    <details id="askBox">
+      <summary>用一句話問 Google 地圖</summary>
+      <p class="hint">由 Google 地圖 MCP 回答，適合氣氛、招牌菜這類不好勾選的需求。</p>
+      <div class="row"><label class="wide">想找什麼<input id="question" placeholder="例如：大安區適合約會的義式餐廳" autocomplete="off" enterkeyhint="send"></label><button type="button" id="askGo" class="soft">問問看</button></div>
+      <div id="answer" aria-live="polite"></div>
+    </details>
+  </form>
+
+  <div class="cols band">
+    <aside id="filters" aria-label="篩選">
+      <div class="sheetTop"><h2>篩選</h2><button type="button" id="reset" class="plain">全部清除</button><button type="button" id="closeFilters" class="plain only-phone">關閉</button></div>
+      <div class="sheetBody">
+        <section><h3>快速組合</h3><div id="presets" class="chips"></div>
+          <div class="row"><label class="wide">存下目前的條件<input id="presetName" placeholder="取個名字" maxlength="20" autocomplete="off"></label><button type="button" id="savePreset" class="soft">儲存</button></div></section>
+        <section><h3>評分與評論</h3>
+          <label>最低評分 <output id="ratingOut" for="minRating"></output><input id="minRating" type="range" min="0" max="4.9" step="0.1"></label>
+          <div class="row"><label>評論至少<select id="minReviews"><option value="0">不限</option><option value="50">50 則</option><option value="100">100 則</option><option value="300">300 則</option><option value="500">500 則</option><option value="1000">1,000 則</option><option value="3000">3,000 則</option></select></label>
+          <label>評論最多<select id="maxReviews"><option value="0">不限</option><option value="100">100 則</option><option value="300">300 則</option><option value="1000">1,000 則</option><option value="3000">3,000 則</option></select></label></div></section>
+        <section><h3>價位</h3><div id="levels" class="chips"></div>
+          <div class="row"><label>每人至少 NT$<input id="budMin" type="number" inputmode="numeric" min="0" step="50" placeholder="不限"></label><label>每人最多 NT$<input id="budMax" type="number" inputmode="numeric" min="0" step="50" placeholder="不限"></label></div></section>
+        <section><h3>營業時間</h3>
+          <div class="seg" role="group" aria-label="營業時間"><button type="button" data-time="any">不限</button><button type="button" data-time="now">現在</button><button type="button" data-time="at">指定時間</button></div>
+          <div class="row" id="atBox"><label>星期<select id="day"></select></label><label>時間<input id="hm" type="time"></label></div>
+          <label id="stayBox">之後至少還開<select id="stay"><option value="0">不限</option><option value="60">1 小時</option><option value="90">1.5 小時</option><option value="120">2 小時</option><option value="180">3 小時</option></select></label></section>
+        <section><h3>店家特色</h3><p class="hint">點一下是「要」，再點一下是「不要」，第三下取消。</p>
+          <div class="seg" role="group" aria-label="特色的組合方式"><button type="button" data-feat="all">全部都要符合</button><button type="button" data-feat="any">符合一項就好</button></div>
+          <div id="features"></div></section>
+        <section id="typeBox"><h3>這次結果裡的店家類型</h3><p class="hint">一樣是點一下要、點兩下不要。</p><div id="types" class="chips"></div></section>
+        <section><h3>排除</h3><label>店名或類型不要有<input id="notKw" placeholder="用空格分開多個字" autocomplete="off"></label></section>
+        <section><h3>Google 沒有標示的項目</h3>
+          <div class="seg" role="group" aria-label="資料不明的店"><button type="button" data-unknown="show">另外列出</button><button type="button" data-unknown="hide">直接隱藏</button></div></section>
+      </div>
+      <div class="sheetFoot only-phone"><button type="button" id="showResults" class="main"></button></div>
+    </aside>
+
+    <section id="results" aria-label="搜尋結果">
+      <div id="stale" hidden><span>搜尋條件改了，結果還是舊的。</span><button type="button" id="again" class="soft">重新搜尋</button></div>
+      <p id="error" role="alert" hidden></p>
+      <div class="bar"><h2 id="count" aria-live="polite"></h2>
+        <label class="sr" for="sort">排序</label><select id="sort"><option value="google">Google 排序</option><option value="steady">評分（評論數加權）</option><option value="rating">評分最高</option><option value="reviews">評論最多</option><option value="cheap">預算最低</option><option value="late">開最晚</option><option value="near">距離最近</option></select>
+        <div class="seg" role="group" aria-label="檢視"><button type="button" data-view="list">清單</button><button type="button" data-view="map">地圖</button></div></div>
+      <div id="active" class="chips"></div>
+      <div id="map" hidden></div>
+      <div id="list"></div>
+    </section>
+  </div>
+</main>
+
+<footer class="band">
+  <p id="source"></p>
+  <p>這個網頁沒有自己的伺服器。篩選條件和金鑰只存在你的瀏覽器，搜尋條件會送給 Google；從 Google 查到的店家資料不會存下來。</p>
+  <p><a href="https://maps.google.com/help/terms_maps/">Google Maps 服務條款</a>　<a href="https://policies.google.com/privacy">Google 隱私權政策</a></p>
+</footer>
+
+<div class="dock only-phone"><button type="button" id="openFilters" class="main"></button></div>
+
+<dialog id="settings">
+  <form method="dialog"><h2>設定</h2><button class="plain">完成</button></form>
+  <div id="previewNote" hidden><p>這是預覽版，只能看示範資料，沒辦法連到 Google，所以這裡不能輸入金鑰。網站放到正式網址後再到那裡設定。</p></div>
+  <div id="keyBox">
+    <h3>Google 金鑰</h3>
+    <p id="keyState" role="status"></p>
+    <label>貼上金鑰<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…"></label>
+    <label class="check"><input id="remember" type="checkbox"> 記在這台裝置（不勾的話，關掉分頁就會忘記）</label>
+    <div class="row"><button type="button" id="saveKey" class="main">使用這把金鑰</button><button type="button" id="clearKey" class="soft">移除金鑰</button></div>
+    <p class="hint">金鑰只會送給 Google。不要在公用電腦勾選「記在這台裝置」。</p>
+    <h3>用量</h3>
+    <p id="usage"></p>
+    <label>每天每種服務最多查幾次<input id="cap" type="number" inputmode="numeric" min="1" max="5000" step="10"></label>
+    <p class="hint">到了上限會停止查詢。這只管這個瀏覽器，請另外在 Google Cloud 設每日配額。</p>
+    <details><summary>怎麼拿到金鑰</summary>
+      <ol>
+        <li>先試用：到 <a href="https://developers.google.com/maps/demo-key">Maps Demo Key</a> 用個人 Google 帳號申請。不用綁信用卡，每種服務每天 100 次，只能測試用。</li>
+        <li>長期用：在 Google Cloud 建立專案、啟用計費，再建立一般金鑰。</li>
+        <li>啟用三項 API：Places API (New)、Maps JavaScript API、Maps Experience agent tools（就是地圖 MCP）。</li>
+        <li>在金鑰的「應用程式限制」選「網站」，填入這個網址：<code id="origin"></code></li>
+        <li>在「API 限制」只勾上面三項，再把 Places API 的每日配額調低。</li>
+      </ol>
+      <p class="hint">Google 2026 年 12 月 31 日的價目表：這裡用的餐廳搜尋每月前 1,000 次免費，之後每 1,000 次 40 美元。地圖 MCP 每月前 10,000 次免費，之後每 1,000 次 7 美元。</p>
+    </details>
+  </div>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
