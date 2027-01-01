@@ -1,86 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as F from '../js/filters.js';
+import { parseHours } from '../js/hours.js';
+import { classify, CUISINES } from '../js/cuisine.js';
 
 const S = o => ({ ...structuredClone(F.DEFAULTS), ...o });
-const P = o => ({ id: 'x', name: '測試店', formattedAddress: '106台灣台北市大安區某路1號', businessStatus: 'OPERATIONAL', location: { lat: 25.04, lng: 121.54 }, typeLabel: '拉麵店', ...o });
+const P = o => ({ id: 'x', name: '測試店', kind: 'restaurant', district: '大安區', addr: '信義路1號', loc: { lat: 25.04, lng: 121.54 }, cuisine: ['ramen'], feat: {}, ...o });
 const at = (d, h, m = 0) => d * 1440 + h * 60 + m;
 const ok = (p, s, now = at(5, 19)) => F.judge(P(p), S(s), now).ok;
 
-test('沒有條件時，台北市的店都符合，新北市和歇業的店不符合', () => {
-  assert.equal(ok({}, {}), true);
-  assert.equal(ok({ formattedAddress: '220台灣新北市板橋區某路1號' }, {}), false);
-  assert.equal(ok({ businessStatus: 'CLOSED_TEMPORARILY' }, {}), false);
+test('營業時間的常見寫法', () => {
+  const on = (t, d, h, m) => F.openAt({ hours: parseHours(t) }, at(d, h, m));
+  assert.equal(on('Mo-Fr 10:00-21:00; Sa-Su 09:00-21:00', 6, 9, 30).open, true);
+  assert.equal(on('Mo-Fr 10:00-21:00; Sa-Su 09:00-21:00', 5, 9, 30).open, false);
+  assert.equal(on('Mo-Th 11:30-14:00,16:30-21:00;Fr-Su 11:30-21:00', 2, 15).open, false);
+  assert.equal(on('11:00-21:00', 0, 20).left, 60);
+  assert.equal(on('11:00-21:00; We off', 3, 12).open, false);
+  assert.equal(on('Tu-Su 17:00-02:00', 0, 1, 30).left, 30);
+  assert.equal(on('Sa 18:00-02:00', 0, 1).open, true);
+  assert.equal(on('24/7', 3, 3).left, Infinity); assert.equal(on('00:00-24:00', 3, 3).left, Infinity);
+  assert.equal(on('Mo,We,Fr 09:00-12:00; PH off', 3, 10).open, true);
+  for (const bad of ['', 'sunrise-sunset', '看心情', 'Mo-Fr 10:00', 'Mar-Oct 10:00-20:00']) assert.equal(parseHours(bad), null, bad);
 });
-test('行政區可以複選', () => {
-  assert.equal(ok({}, { districts: ['信義區', '大安區'] }), true);
-  assert.equal(ok({}, { districts: ['信義區'] }), false);
-  // 台中也有大安區
-  assert.equal(ok({ formattedAddress: '439台灣台中市大安區某路1號' }, { districts: ['大安區'] }), false);
-});
-test('評分和評論數，包含缺資料', () => {
-  assert.equal(ok({ rating: 4.3 }, { minRating: 4.3 }), true);
-  assert.equal(ok({ rating: 4.2 }, { minRating: 4.3 }), false);
-  assert.equal(ok({}, { minRating: 4.3 }), null);
-  assert.equal(ok({ userRatingCount: 80 }, { minReviews: 100 }), false);
-  assert.equal(ok({ userRatingCount: 80 }, { maxReviews: 100 }), true);
-});
-test('預算用區間重疊判斷', () => {
-  const r = (a, b) => ({ priceRange: { startPrice: { currencyCode: 'TWD', units: a }, ...(b && { endPrice: { currencyCode: 'TWD', units: b } }) } });
-  assert.equal(ok(r('200', '400'), { budMax: '300' }), true);
-  assert.equal(ok(r('400', '600'), { budMax: '400' }), false);
-  assert.equal(ok(r('2000'), { budMin: '1500' }), true);
-  assert.equal(ok(r('200', '400'), { budMin: '400' }), false);
-  assert.equal(ok({}, { budMax: '300' }), null);
-  assert.equal(ok({ priceRange: { startPrice: { currencyCode: 'USD', units: '10' } } }, { budMax: '300' }), null);
-});
-test('營業時間：跨午夜、跨週、中午休息、24 小時、公休', () => {
-  const h = (...l) => ({ regularOpeningHours: { periods: l.map(([a, b]) => ({ open: { day: a[0], hour: a[1], minute: 0 }, ...(b && { close: { day: b[0], hour: b[1], minute: 0 } }) })) } });
-  const fri = { time: 'at', day: 5, hm: '23:30' };
-  assert.equal(ok(h([[5, 18], [6, 2]]), fri), true);
-  assert.equal(ok(h([[5, 18], [6, 2]]), { ...fri, stay: 180 }), false);
-  assert.equal(ok(h([[5, 18], [6, 2]]), { time: 'at', day: 6, hm: '01:00' }), true);
-  assert.equal(ok(h([[6, 18], [0, 2]]), { time: 'at', day: 0, hm: '01:00' }), true);
-  assert.equal(ok(h([[5, 11], [5, 14]], [[5, 17], [5, 21]]), { time: 'at', day: 5, hm: '15:00' }), false);
-  assert.equal(ok(h([[5, 11], [5, 14]]), { time: 'at', day: 5, hm: '14:00' }), false);
-  assert.equal(ok(h([[0, 0]]), { ...fri, stay: 180 }), true);
-  assert.equal(ok({ regularOpeningHours: { periods: [] } }, fri), false);
-  assert.equal(ok({}, fri), null);
-});
-test('現在營業看台北時間，當週特殊時段優先於平常時段', () => {
-  assert.equal(F.taipeiNow(Date.UTC(2027, 0, 1, 11, 30)), at(5, 19, 30));
+test('營業時間條件', () => {
+  const hours = parseHours('Mo-Su 17:00-02:00');
+  assert.equal(ok({ hours }, { time: 'at', day: 5, hm: '23:30', stay: 120 }), true); assert.equal(ok({ hours }, { time: 'at', day: 5, hm: '23:30', stay: 180 }), false);
+  assert.equal(ok({ hours }, { time: 'now' }, at(0, 12)), false); assert.equal(ok({}, { time: 'now' }), null);
   assert.equal(F.taipeiNow(Date.UTC(2027, 0, 2, 17, 0)), at(0, 1));
-  const p = { regularOpeningHours: { periods: [{ open: { day: 5, hour: 11 }, close: { day: 5, hour: 21 } }] }, currentOpeningHours: { periods: [] } };
-  assert.equal(ok(p, { time: 'now' }), false);
+});
+test('料理：照標籤，沒有標籤才看店名', () => {
+  assert.deepEqual(classify({ cuisine: 'beef_noodle;dumpling', name: 'x' }), { list: ['beefnoodle', 'dumpling'], guessed: false });
+  assert.deepEqual(classify({ name: '阿明麻辣火鍋' }), { list: ['hotpot'], guessed: true });
+  assert.deepEqual(classify({ name: 'NOUVEAU' }), { list: [], guessed: false });
+  assert.deepEqual(classify({ amenity: 'cafe', name: '小房子' }).list, ['coffee']);
+  assert.ok(Object.keys(CUISINES).length > 25);
+});
+test('地點、距離、捷運', () => {
+  const near = { lat: 25.0416, lng: 121.5439 };
+  assert.equal(ok({}, { districts: ['信義區', '大安區'] }), true); assert.equal(ok({}, { districts: ['信義區'] }), false);
+  assert.equal(ok({}, { where: 'near', near, radius: 500 }), true); assert.equal(ok({}, { where: 'near', near, radius: 300 }), false); assert.equal(ok({ loc: null }, { where: 'near', near }), null);
+  assert.equal(ok({ mrt: { m: 250 } }, { mrt: 300 }), true); assert.equal(ok({ mrt: { m: 400 } }, { mrt: 300 }), false); assert.equal(ok({ mrt: null }, { mrt: 300 }), null);
+});
+test('料理要與不要、店型、衛生評核', () => {
+  assert.equal(ok({}, { cuisines: ['ramen', 'sushi'] }), true); assert.equal(ok({}, { cuisines: ['sushi'] }), false); assert.equal(ok({ cuisine: [] }, { cuisines: ['sushi'] }), null);
+  assert.equal(ok({}, { noCuisines: ['ramen'] }), false); assert.equal(ok({}, { kinds: ['cafe'] }), false);
+  assert.equal(ok({ grade: '良' }, { grade: 'pass' }), true); assert.equal(ok({ grade: '良' }, { grade: 'top' }), false); assert.equal(ok({}, { grade: 'pass' }), false);
 });
 test('特色：全部符合、任一符合、不要、沒標示', () => {
-  const p = { dineIn: true, allowsDogs: false };
-  assert.equal(ok(p, { feat: { dineIn: 1, dogs: 1 } }), false);
-  assert.equal(ok(p, { feat: { dineIn: 1, dogs: 1 }, featMode: 'any' }), true);
-  assert.equal(ok(p, { feat: { music: 1, dogs: 1 }, featMode: 'any' }), null);
-  assert.equal(ok(p, { feat: { dogs: -1 } }), true);
-  assert.equal(ok(p, { feat: { dineIn: -1 } }), false);
-  assert.equal(ok(p, { feat: { dineIn: 1, music: -1 }, featMode: 'any' }), null);
+  const p = { feat: { takeaway: true, dog: false } };
+  assert.equal(ok(p, { feat: { takeaway: 1, dog: 1 } }), false); assert.equal(ok(p, { feat: { takeaway: 1, dog: 1 }, featMode: 'any' }), true);
+  assert.equal(ok(p, { feat: { wifi: 1, dog: 1 }, featMode: 'any' }), null); assert.equal(ok(p, { feat: { dog: -1 } }), true); assert.equal(ok(p, { feat: { takeaway: -1 } }), false);
 });
-test('停車由多個欄位合併', () => {
-  assert.equal(ok({ parkingOptions: { paidParkingLot: true } }, { feat: { parking: 1 } }), true);
-  assert.equal(ok({ parkingOptions: { paidParkingLot: true } }, { feat: { freeParking: 1 } }), null);
-  assert.equal(ok({ parkingOptions: { freeParkingLot: false, freeStreetParking: false, freeGarageParking: false } }, { feat: { freeParking: 1 } }), false);
+test('關鍵字不分臺和台，可以用多個字', () => {
+  assert.equal(ok({ name: '臺一牛奶大王' }, { kw: '台一 信義路' }), true); assert.equal(ok({}, { kw: '拉麵' }), false); assert.equal(ok({}, { notKw: '測試' }), false);
 });
-test('附近模式看實際距離', () => {
-  const near = { lat: 25.0416, lng: 121.5439 };
-  assert.ok(Math.abs(F.distance(near, { lat: 25.04, lng: 121.54 }) - 431) < 10);
-  assert.equal(ok({}, { where: 'near', near, radius: 500 }), true);
-  assert.equal(ok({}, { where: 'near', near, radius: 300 }), false);
-});
-test('類型與排除字', () => {
-  assert.equal(ok({}, { types: { 拉麵店: 1 } }), true);
-  assert.equal(ok({}, { types: { 拉麵店: -1 } }), false);
-  assert.equal(ok({}, { notKw: '連鎖、測試' }), false);
-});
-test('apply 分組、隱藏不明、排序', () => {
-  const list = [P({ id: 'a', rating: 5, userRatingCount: 3 }), P({ id: 'b', rating: 4.6, userRatingCount: 2000 }), P({ id: 'c' }), P({ id: 'd', rating: 3 })];
-  const r = F.apply(list, S({ minRating: 4, sort: 'steady' }), 0);
-  assert.deepEqual(r.yes.map(x => x.p.id), ['b', 'a']); assert.deepEqual(r.maybe.map(x => x.missing), [['評分']]); assert.equal(r.no, 1);
-  assert.equal(F.apply(list, S({ minRating: 4, unknown: 'hide' }), 0).hiddenUnknown, 1);
+test('分組、隱藏不明、排序', () => {
+  const list = [P({ id: 'a', name: '乙' }), P({ id: 'b', name: '甲', grade: '優', feat: { wifi: true } }), P({ id: 'c', feat: { wifi: false } }), P({ id: 'd', feat: { wifi: true } })];
+  const r = F.apply(list, S({ feat: { wifi: 1 } }), 0);
+  assert.deepEqual(r.yes.map(x => x.p.id), ['b', 'd']); assert.deepEqual(r.maybe.map(x => x.missing), [['無線網路']]); assert.equal(r.no, 1);
+  assert.equal(F.apply(list, S({ feat: { wifi: 1 }, unknown: 'hide' }), 0).hiddenUnknown, 1);
 });
